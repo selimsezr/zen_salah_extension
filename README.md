@@ -32,11 +32,14 @@ Zen CSS modu: [zen-theme/README.md](zen-theme/README.md)
 
 ## 🧠 Nasıl Çalışır?
 
-- Namaz vakitleri `prayertimes.api.abdus.dev` API’sinden alınır (Diyanet verisi)
+- Namaz vakitleri [Aladhan API](https://aladhan.com/prayer-times-api) üzerinden alınır
+- İstekler ülke / şehir ve hesaplama yöntemi (method) parametreleriyle yapılır; koordinat tabanlı sorgular da desteklenir
 - Günlük vakitler local storage’da saklanır
 - Firefox `alarms` API ile her dakika güncellenir
 - Kalan süreye göre ikon içindeki doluluk oranı hesaplanır
 - Tooltip üzerinde **“X saat Y dk kaldı”** formatında bilgi gösterilir
+
+> **Not:** Aladhan API, namaz vakitlerini hesaplamak için kullanılan standart bir kaynak olup, farklı hesaplama yöntemleri (method) ve mezhep (school) ayarları destekler. Vakitlerin doğruluğu, seçilen yöntem ve konuma göre değişebilir.
 
 ---
 
@@ -55,3 +58,4 @@ Zen CSS modu: [zen-theme/README.md](zen-theme/README.md)
 1. Bu projeyi klonlayın:
    ```bash
    git clone https://github.com/kullanici-adi/vakit-takibi.git
+   ```

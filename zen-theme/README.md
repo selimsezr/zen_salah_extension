@@ -12,7 +12,7 @@ A calm, glassy Zen Browser interface inspired by the Vakit Takibi prayer-times e
 
 ## Important
 
-This Zen Mod changes browser appearance only. Prayer-time fetching, countdowns and notifications remain part of the separate [Vakit Takibi extension](https://github.com/selimsezr/zen_salah_extension).
+This Zen Mod changes browser appearance only. Prayer-time fetching, countdowns and notifications remain part of the separate [Vakit Takibi extension](https://github.com/selimsezr/zen_salah_extension), which fetches prayer times from the [Aladhan API](https://aladhan.com/prayer-times-api).
 
 ## Manual testing
 
