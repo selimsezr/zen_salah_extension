@@ -1,30 +1,38 @@
 {
   "manifest_version": 3,
-  "name": "__MSG_extensionName__",
-  "description": "__MSG_extensionDescription__",
-  "version": "1.1.0",
-  "default_locale": "en",
-  "action": {
-    "default_popup": "popup.html",
-    "default_title": "__MSG_extensionName__"
-  },
-  "background": {
-    "scripts": ["i18n.js", "background.js"]
-  },
+  "name": "Ezan Vakitleri",
+  "version": "1.0.0",
+  "description": "Ezan vakitlerini gösteren bir uzantıdır.",
   "permissions": [
     "storage",
-    "alarms"
+    "activeTab",
+    "scripting"
   ],
   "host_permissions": [
-    "https://prayertimes.api.abdus.dev/*"
+    "https://api.aladhan.com/*"
   ],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "vakit-takibi@extension.id",
-      "strict_min_version": "115.0",
-      "data_collection_permissions": {
-        "required": ["none"]
-      }
+  "content_security_policy": {
+    "connect_src": [
+      "https://api.aladhan.com/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"]
     }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["*.html", "*.css", "*.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Ezan Vakitleri"
   }
 }

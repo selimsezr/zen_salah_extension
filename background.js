@@ -1,65 +1,52 @@
-const API_BASE = "https://prayertimes.api.abdus.dev/api/diyanet";
+/**
+ * Builds the URL for the Aladhan API request to fetch prayer timings.
+ * 
+ * @param {Object} settings - The user settings containing country, city, method, and optional latitude/longitude.
+ * @param {string} date - The date in format "dd-mm-yyyy" for which to fetch timings.
+ * @returns {string} The complete API URL with query parameters.
+ * 
+ * @example
+ * buildTimingsUrl({ country: "Turkey", city: "Ankara", method: 13 }, "01-01-2023")
+ * // Returns: "https://api.aladhan.com/v1/timingsByCity/01-01-2023?city=Ankara&country=Turkey&method=13"
+ */
+function buildTimingsUrl(settings, date) {
+  const method = settings.method || DEFAULT_SETTINGS.method;
+  const country = normalizeCountry(settings.country);
+  const city = String(settings.city || DEFAULT_SETTINGS.city).trim();
 
-const DEFAULT_SETTINGS = {
-  country: "TÜRKİYE",
-  region: "ANKARA",
-  city: "ANKARA",
-  locationId: 9206
-};
-
-function localToday() {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
-}
-
-async function getSettings() {
-  const { settings } = await browser.storage.local.get("settings");
-  return { ...DEFAULT_SETTINGS, ...settings };
-}
-function getRemainingMinutes(vakitler) {
-  const now = new Date();
-
-  for (let i = 0; i < vakitler.length; i++) {
-    const d = toDate(vakitler[i].time);
-    if (now < d) {
-      return Math.ceil((d - now) / 60000);
-    }
+  if (settings.latitude != null && settings.longitude != null) {
+    return (
+      `${API_BASE}/timings/${date}` +
+      `?latitude=${encodeURIComponent(settings.latitude)}` +
+      `&longitude=${encodeURIComponent(settings.longitude)}` +
+      `&method=${encodeURIComponent(method)}`
+    );
   }
-  const next = toDate(vakitler[0].time, 1);
-  return Math.ceil((next - now) / 60000);
-}
 
-async function resolveLocationId(settings) {
-  if (settings.locationId) return settings.locationId;
-
-  const country =
-    settings.country === "Turkey" ? "TÜRKİYE" : settings.country;
-  const province = settings.region.toUpperCase();
-  const res = await fetch(
-    `${API_BASE}/locations?country=${encodeURIComponent(country)}&city=${encodeURIComponent(province)}`
+  return (
+    `${API_BASE}/timingsByCity/${date}` +
+    `?city=${encodeURIComponent(city)}` +
+    `&country=${encodeURIComponent(country)}` +
+    `&method=${encodeURIComponent(method)}`
   );
-  const locations = await res.json();
-  const target = settings.city.toUpperCase();
-  const match = locations.find((l) => l.region === target);
-
-  if (match) {
-    const updated = {
-      ...settings,
-      country,
-      region: province,
-      city: match.region,
-      locationId: match.id
-    };
-    await browser.storage.local.set({ settings: updated });
-    return match.id;
-  }
-
-  return DEFAULT_SETTINGS.locationId;
 }
 
+/**
+ * Fetches prayer timings from the Aladhan API.
+ * 
+ * @returns {Promise<Array>} A promise that resolves to an array of prayer timing objects.
+ * Each object has properties: name (e.g., "fajr", "dhuhr"), time (string), and timezone (string).
+ * 
+ * @throws {Error} If the API request fails or returns invalid data.
+ * 
+ * @example
+ * fetchVakitler().then(vakitler => console.log(vakitler));
+ * // Returns: [
+ * //   { name: "fajr", time: "05:30", timezone: "Europe/Istanbul" },
+ * //   { name: "dhuhr", time: "12:30", timezone: "Europe/Istanbul" },
+ * //   ...
+ * // ]
+ */
 async function fetchVakitler() {
   const today = localToday();
   const { vakitler, vakitDate } = await browser.storage.local.get([
@@ -70,21 +57,27 @@ async function fetchVakitler() {
   if (vakitler && vakitDate === today) return vakitler;
 
   const settings = await getSettings();
-  const locationId = await resolveLocationId(settings);
-  const res = await fetch(`${API_BASE}/prayertimes?location_id=${locationId}`);
-  const data = await res.json();
+  const url = buildTimingsUrl(settings, today);
+  const res = await fetch(url);
 
-  const todayData = data.find((d) => d.date.startsWith(today));
-  if (!todayData) {
-    throw new Error(browser.i18n.getMessage("errorNoPrayerTimes"));
+  if (!res.ok) {
+    throw new Error(browser.i18n.getMessage("errorApiFailed"));
   }
 
+  const data = await res.json();
+  if (!data || data.code !== 200 || !data.data || !data.data.timings) {
+    throw new Error(browser.i18n.getMessage("errorApiFailed"));
+  }
+
+  const timings = data.data.timings;
+  const timezone = data.data.meta ? data.data.meta.timezone : undefined;
+
   const list = [
-    { name: "fajr", time: todayData.fajr },
-    { name: "dhuhr", time: todayData.dhuhr },
-    { name: "asr", time: todayData.asr },
-    { name: "maghrib", time: todayData.maghrib },
-    { name: "isha", time: todayData.isha }
+    { name: "fajr", time: cleanTime(timings.Fajr), timezone },
+    { name: "dhuhr", time: cleanTime(timings.Dhuhr), timezone },
+    { name: "asr", time: cleanTime(timings.Asr), timezone },
+    { name: "maghrib", time: cleanTime(timings.Maghrib), timezone },
+    { name: "isha", time: cleanTime(timings.Isha), timezone }
   ];
 
   await browser.storage.local.set({
@@ -95,118 +88,26 @@ async function fetchVakitler() {
   return list;
 }
 
-function toDate(time, offset = 0) {
-  const [h, m] = time.split(":").map(Number);
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  d.setHours(h, m, 0, 0);
-  return d;
+/**
+ * Cleans a time string by removing any text in parentheses and trimming whitespace.
+ * 
+ * @param {string} value - The time string to clean (e.g., "05:30 (12:00)").
+ * @returns {string} The cleaned time string (e.g., "05:30").
+ * 
+ * @example
+ * cleanTime("05:30 (12:00)")
+ * // Returns: "05:30"
+ * 
+ * @example
+ * cleanTime("05:30")
+ * // Returns: "05:30"
+ * 
+ * @example
+ * cleanTime("")
+ * // Returns: ""
+ */
+function cleanTime(value) {
+  return String(value == null ? "" : value)
+    .replace(/\([^)]*\)/g, "")
+    .trim();
 }
-
-function getNextProgress(vakitler) {
-  const now = new Date();
-
-  for (let i = 0; i < vakitler.length; i++) {
-    const next = toDate(vakitler[i].time);
-    if (now < next) {
-      const prev =
-        i === 0
-          ? toDate(vakitler.at(-1).time, -1)
-          : toDate(vakitler[i - 1].time);
-
-      return (now - prev) / (next - prev);
-    }
-  }
-
-  const prev = toDate(vakitler.at(-1).time);
-  const next = toDate(vakitler[0].time, 1);
-  return (now - prev) / (next - prev);
-}
-
-function drawIcon(progress) {
-  const size = 30;
-  const canvas = new OffscreenCanvas(size, size);
-  const ctx = canvas.getContext("2d");
-
-  ctx.clearRect(0, 0, size, size);
-
-  const center = size / 2;
-  const radius = size / 2 - 2;
-
-  ctx.beginPath();
-  ctx.arc(center, center, radius, 0, Math.PI * 2);
-  ctx.strokeStyle = "#888"; // ince, minimalist gri
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(center, center, radius, 0, Math.PI * 2);
-  ctx.fillStyle = "rgba(200, 200, 200, 0)"; // hafif gri, şeffaf
-  ctx.fill();
-
-  const startAngle = -Math.PI / 2;
-  const endAngle = startAngle + progress * 2 * Math.PI;
-
-  ctx.beginPath();
-  ctx.moveTo(center, center);
-  ctx.arc(center, center, radius, startAngle, endAngle);
-  ctx.closePath();
-  ctx.fillStyle = "rgba(120,120,120,0.6)";
-  ctx.fill();
-
-  return ctx.getImageData(0, 0, size, size);
-}
-
-async function updateIcon() {
-  try {
-    const vakitler = await fetchVakitler();
-    const progress = getNextProgress(vakitler);
-    const remainingMs = getRemainingMinutes(vakitler) * 60000;
-    const tooltip = formatTooltip(remainingMs);
-
-    await browser.action.setIcon({
-      imageData: drawIcon(progress)
-    });
-
-    await browser.action.setTitle({
-      title: tooltip
-    });
-  } catch (err) {
-    console.error(browser.i18n.getMessage("errorUpdateFailed"), err);
-  }
-}
-
-browser.runtime.onInstalled.addListener(() => {
-  browser.alarms.create("tick", { periodInMinutes: 1 });
-  updateIcon();
-});
-
-browser.runtime.onStartup.addListener(() => {
-  browser.alarms.create("tick", { periodInMinutes: 1 });
-  updateIcon();
-});
-
-
-browser.alarms.onAlarm.addListener((a) => {
-  if (a.name === "tick") updateIcon();
-});
-browser.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg.type === "UPDATE") {
-    updateIcon();
-    return;
-  }
-
-  if (msg.type === "GET_VAKITLER") {
-    fetchVakitler()
-      .then((vakitler) => {
-        sendResponse({
-          vakitler,
-          progress: getNextProgress(vakitler)
-        });
-      })
-      .catch((err) => {
-        sendResponse({ error: err.message });
-      });
-    return true;
-  }
-});
